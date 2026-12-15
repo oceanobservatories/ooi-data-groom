@@ -14,7 +14,7 @@ another stream that contains the actual raw data.
 1. Create a conda virtual environment with the necessary packages:
 
 ```shell
-conda create -n data_groom ion-functions cassandra-driver ooi-data apscheduler pyyaml psycopg2 pandas -c ooi -c conda-forge -y
+conda create -n data_groom python=2.7.16 ion-functions=2.5.6 cassandra-driver ooi-data apscheduler pyyaml psycopg2 pandas ntplib -c ooi -c conda-forge
 ```
 
 ## Running
@@ -25,6 +25,6 @@ that config file should contain the name of the plugin to run. The plugin
 should be located the "plugins" directory.
 
 ```shell
-./manage-data-groom start botpt_precompute
-./manage-data-groom stop botpt_precompute
+./manage-data-groom start botpt_precompute_RS03ECAL-MJ03E-06-BOTPTA302
+./manage-data-groom stop botpt_precompute_RS03ECAL-MJ03E-06-BOTPTA302
 ```
