@@ -49,6 +49,8 @@ def main():
     pg_url = postgres.get('url')
     contacts = cassandra.get('contacts')
     keyspace = cassandra.get('keyspace', 'ooi')
+    username = cassandra.get('username')
+    password = cassandra.get('password')
     protocol_version = cassandra.get('protocol_version', 3)
     if isinstance(contacts, basestring):
         contacts = [contacts]
@@ -64,7 +66,7 @@ def main():
 
     engine = create_engine(pg_url, echo=False)
     Session = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    SessionManager.init(contacts, keyspace, protocol_version=protocol_version)
+    SessionManager.init(contacts, keyspace, username, password, protocol_version=protocol_version)
 
     scheduler = BlockingScheduler()
     plugin = PluginProvider.plugin_map.get(plugin_name)()
