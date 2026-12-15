@@ -153,7 +153,17 @@ class BotptPrecompute(object):
 
     def generate_provenance(self, metadata_record, provenance):
         prov_id = uuid.uuid4()
-        file_name = json.dumps(provenance)
+
+        # All provenance, for all time and all streams, for an instrument go into a single cassandra partition.
+        # Therefor, provenance for the 15sec and 24hour streams goes into the same partition as the provenance for the
+        # real-time botpt_nano_sample stream. Since the provenance for the 24hour stream is massive, dont store it to
+        # protect the partition for the real time feed But just exclude it with the flag below in case we ever want to
+        # enable it in the future.
+        full_provenance = False
+        if full_provenance:
+            file_name = json.dumps(provenance)
+        else:
+            file_name = json.dumps({})
 
         parser_name = 'precomputed using ion_functions.data.prs_functions'
         parser_version = 'precomputed using ion_functions version %s' % ION_VERSION
@@ -322,38 +332,47 @@ class BotptPrecompute(object):
             log.info("data did not change in dataframe, not inserting/updating data or metadata, returning ...")
             return
 
-        # check the previous computed provenance to see if this computed provenance
-        # used the same set of data files and can be reused
-        previous_computed_provenance = None
-        if provenance_last_unchanged_record:
-            log.info("provenance_last_unchanged_record: %s" % str(provenance_last_unchanged_record))
-            stream_key = namedtuple('stream_key', ['subsite', 'node', 'sensor', 'method', 'stream']) \
-                (metadata_record.subsite, metadata_record.node, metadata_record.sensor,
-                 metadata_record.method, self.output_stream)
-            prev_prov_dict = fetch_l0_provenance(stream_key, [provenance_last_unchanged_record[1]], 0)
-            previous_provenance_dict = prev_prov_dict.get(str(provenance_last_unchanged_record[1]), {})
-            if previous_provenance_dict.get('filename'):
-                filename = previous_provenance_dict.get('filename')
-                previous_computed_provenance = json.loads(filename)
+        # All provenance, for all time and all streams, for an instrument go into a single cassandra partition.
+        # Therefor, provenance for the 15sec and 24hour streams goes into the same partition as the provenance for the
+        # real-time botpt_nano_sample stream. Since the provenance for the 24hour stream is massive, dont store it to
+        # protect the partition for the real time feed. But just exclude it with the flag below in case we ever want to
+        # enable it in the future.
+        store_provenance = True
+        if store_provenance:
+            # check the previous computed provenance to see if this computed provenance
+            # used the same set of data files and can be reused
+            previous_computed_provenance = None
+            previous_provenance_dict = None
+            if provenance_last_unchanged_record and provenance_last_unchanged_record[1] is not None:
+                log.info("provenance_last_unchanged_record: %s" % str(provenance_last_unchanged_record))
+                stream_key = namedtuple('stream_key', ['subsite', 'node', 'sensor', 'method', 'stream']) \
+                    (metadata_record.subsite, metadata_record.node, metadata_record.sensor,
+                     metadata_record.method, self.output_stream)
+                prev_prov_dict = fetch_l0_provenance(stream_key, [provenance_last_unchanged_record[1]], 0)
+                previous_provenance_dict = prev_prov_dict.get(str(provenance_last_unchanged_record[1]), {})
+                if previous_provenance_dict.get('filename') is not None:
+                    filename = previous_provenance_dict.get('filename')
+                    previous_computed_provenance = json.loads(filename)
 
-            if previous_computed_provenance:
-                log.info("previous_computed_provenance: %s" % str(previous_computed_provenance))
+                if previous_computed_provenance is not None:
+                    log.info("previous_computed_provenance: %s" % str(previous_provenance_dict))
+                else:
+                    log.error("could not find previous_computed_provenance for stream_key %s, "
+                              "provenance_last_unchanged_record (time, provenance) %s"
+                              % (str(stream_key), str(provenance_last_unchanged_record)))
+
+            if previous_computed_provenance is not None and \
+                    previous_computed_provenance == json.loads(computed_provenance.filename) and \
+                    previous_provenance_dict.get('parserversion') == computed_provenance.parserversion:
+                log.info("reusing previous_computed_provenance as it is the same as computed_provenance")
+                computed_provenance_id = provenance_last_unchanged_record[1]
             else:
-                log.error("could not find previous_computed_provenance for stream_key %s, "
-                          "provenance_last_unchanged_record (time, provenance) %s"
-                          % (str(stream_key), str(provenance_last_unchanged_record)))
+                log.info("inserting new computed_provenance, %s" % str(computed_provenance))
+                insert_l0_provenance(computed_provenance)
+                computed_provenance_id = computed_provenance.id
 
-        if previous_computed_provenance and \
-                previous_computed_provenance == json.loads(computed_provenance.filename):
-            log.info("reusing previous_computed_provenance as it is the same as computed_provenance")
-            computed_provenance_id = provenance_last_unchanged_record[1]
-        else:
-            log.info("inserting new computed_provenance, %s" % str(computed_provenance))
-            insert_l0_provenance(computed_provenance)
-            computed_provenance_id = computed_provenance.id
-
-        # assign provenance values to each data point
-        dataframe['provenance'] = [computed_provenance_id for _ in dataframe.time.values]
+            # assign provenance values to each data point
+            dataframe['provenance'] = [computed_provenance_id for _ in dataframe.time.values]
 
         # insert our new data (inserts plus updates)
         results = insert_dataframe(metadata_record.subsite, metadata_record.node, metadata_record.sensor,
