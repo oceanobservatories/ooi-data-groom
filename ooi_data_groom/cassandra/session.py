@@ -2,15 +2,18 @@ from cassandra import ConsistencyLevel
 from cassandra.cluster import Cluster
 from cassandra.protocol import NumpyProtocolHandler, LazyProtocolHandler
 from cassandra.query import _clean_column_name, tuple_factory, named_tuple_factory
+from cassandra.auth import PlainTextAuthProvider
 
 
 class SessionManager(object):
     _prepared_statement_cache = {}
 
     @staticmethod
-    def init(contact_points, keyspace, **kwargs):
+    def init(contact_points, keyspace, username, password, **kwargs):
         consistency = ConsistencyLevel.LOCAL_ONE
-        cluster = Cluster(contact_points, **kwargs)
+        cluster = Cluster(contact_points,
+                          auth_provider=PlainTextAuthProvider(username=username, password=password),
+                          **kwargs)
         SessionManager._setup(cluster, keyspace, consistency)
 
     @classmethod

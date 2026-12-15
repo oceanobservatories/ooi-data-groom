@@ -5,6 +5,8 @@ cassandra:
   contacts: 127.0.0.1
   protocol_version: 4
   keyspace: ooi
+  username: un
+  password: pwrd
 
 plugin:
   name: botpt_precompute
